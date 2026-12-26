@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Расписание</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0e0e10;color:#fff;font-family:system-ui,sans-serif;overflow-x:hidden}
+.scr{display:none;min-height:100vh;padding:16px;flex-direction:column;align-items:center;justify-content:center;position:relative}
+.scr.on{display:flex}
+#day{font-size:13px;letter-spacing:2px;color:#8e8e93;text-transform:uppercase}
+#clk{font-size:64px;font-weight:700;line-height:1.1;margin:4px 0}
+#dt{font-size:13px;color:#8e8e93}
+#cur{font-size:26px;font-weight:600;margin-top:22px;text-align:center;line-height:1.2}
+#bar{width:min(84%,320px);height:4px;background:rgba(255,255,255,.12);border-radius:2px;margin-top:14px;overflow:hidden}
+#bar>i{display:block;height:100%;background:#0a84ff;width:0;transition:width .5s}
+#nxt{color:#8e8e93;font-size:15px;margin-top:16px;text-align:center}
+#nxt b{color:#ddd}
+#edbtn{position:fixed;top:12px;right:12px;width:42px;height:42px;border-radius:50%;background:#1c1c1e;color:#fff;border:1px solid rgba(255,255,255,.12);font-size:18px}
+#edit{display:none;padding:14px;max-width:720px;margin:0 auto;min-height:100vh}
+#edit.on{display:block}
+.hd{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.hd h2{margin:0;font-size:19px;flex:1}
+.btn{background:#1c1c1e;color:#fff;border:1px solid rgba(255,255,255,.12);padding:9px 12px;border-radius:10px;font-size:14px}
+.btn.p{background:#0a84ff;border-color:#0a84ff;font-weight:600}
+.btn.d{color:#ff453a}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tab{flex:1;padding:8px 0;border-radius:10px;background:#1c1c1e;color:#8e8e93;border:1px solid rgba(255,255,255,.08);font-size:14px;text-align:center}
+.tab.a{background:#0a84ff;color:#fff;border-color:#0a84ff;font-weight:600}
+.row{display:grid;grid-template-columns:74px 74px 1fr 36px;gap:6px;margin-bottom:6px}
+.row input{background:#1c1c1e;color:#fff;border:1px solid rgba(255,255,255,.12);padding:8px 6px;border-radius:9px;font-size:13px;width:100%;min-width:0}
+.row button{background:#1c1c1e;color:#ff453a;border:1px solid rgba(255,255,255,.12);border-radius:9px;width:36px;height:36px;font-size:15px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#30d158;color:#000;padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;opacity:0;transition:.2s;pointer-events:none;z-index:10}
+#toast.s{opacity:1}
+#err{color:#ff453a;font-size:12px;position:fixed;bottom:2px;left:4px;right:4px;z-index:20}
+body.w #edbtn{display:none}
+body.w .scr{padding:10px}
+body.w #clk{font-size:44px;margin-top:8px}
+body.w #dt{display:none}
+body.w #cur{margin-top:8px;font-size:21px}
+body.w #nxt{margin-top:8px}
+</style>
+</head>
+<body>
+<div id="vw" class="scr on">
+  <div id="day"></div>
+  <div id="clk">--:--</div>
+  <div id="dt"></div>
+  <div id="cur">Загрузка…</div>
+  <div id="bar"><i></i></div>
+  <div id="nxt"></div>
+  <button id="edbtn">✎</button>
+</div>
+<div id="edit">
+  <div class="hd">
+    <button class="btn" id="bk">← Назад</button>
+    <h2>Редактор</h2>
+    <button class="btn p" id="sv">Сохранить</button>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div id="rows"></div>
+  <button class="btn" id="add" style="width:100%;margin-top:8px">+ Добавить блок</button>
+  <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+    <button class="btn" id="wlink">🔗 Ссылка для виджета</button>
+    <button class="btn d" id="rst">↺ Сброс</button>
+  </div>
+  <div style="color:#8e8e93;font-size:12px;margin-top:10px">Всё сохраняется прямо в телефоне. Интернет нужен только при открытии.</div>
+</div>
+<div id="toast"></div>
+<div id="err"></div>
+<script>
+window.onerror=(m,s,l)=>{document.getElementById("err").textContent="Ошибка: "+m+" (стр."+l+")"};
+const DN=["Воскресенье","Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"],DS=["Пн","Вт","Ср","Чт","Пт"];
+const DEF={
+1:[["07:00","07:20","Подъём"],["07:20","07:50","Собираюсь в школу"],["07:50","08:30","Иду в школу"],["08:30","09:15","Разговоры о важном"],["09:30","10:15","Физкультура"],["10:30","11:15","Алгебра"],["11:25","12:10","Русский язык"],["12:25","13:10","Химия"],["13:25","14:10","География"],["14:20","15:05","Музыка"],["15:15","16:00","Алгебра"],["16:00","17:00","Иду домой"],["17:00","17:50","Кушаю, отдыхаю"],["17:50","18:50","Помощь маме"],["18:50","19:40","Делаю уроки"],["19:40","20:00","Чаёк"],["20:00","22:00","Вайбкодинг"],["22:00","07:00","Сон"]],
+2:[["07:00","07:20","Подъём"],["07:20","07:50","Собираюсь в школу"],["07:50","08:30","Иду в школу"],["08:30","09:15","Физика"],["09:30","10:15","Труд"],["10:30","11:15","История"],["11:25","12:10","Биология"],["12:25","13:10","Информатика"],["13:25","14:10","Геометрия"],["14:20","15:05","Литература"],["15:15","16:00","ФГ"],["16:00","17:00","Иду домой"],["17:00","17:50","Кушаю, отдыхаю"],["17:50","18:50","Помощь маме"],["18:50","19:40","Делаю уроки"],["19:40","20:00","Чаёк"],["20:00","22:00","Вайбкодинг"],["22:00","07:00","Сон"]],
+3:[["07:00","07:20","Подъём"],["07:20","07:50","Собираюсь в школу"],["07:50","08:30","Иду в школу"],["08:30","09:15","Алгебра"],["09:30","10:15","Русский язык"],["10:30","11:15","Английский"],["11:25","12:10","Биология"],["12:25","13:10","География"],["13:25","14:10","Физкультура"],["14:20","15:05","Физика"],["15:05","16:05","Иду домой"],["16:05","16:55","Кушаю, отдыхаю"],["16:55","17:55","Помощь маме"],["17:55","18:45","Делаю уроки"],["18:45","19:05","Чаёк"],["19:05","22:00","Вайбкодинг"],["22:00","07:00","Сон"]],
+4:[["07:00","07:20","Подъём"],["07:20","07:50","Собираюсь в школу"],["07:50","08:30","Иду в школу"],["08:30","09:15","Русский язык"],["09:30","10:15","История"],["10:30","11:15","Вероятность"],["11:25","12:10","Химия"],["12:25","13:10","Английский"],["13:25","14:10","ГТО"],["14:20","15:05","Горизонты"],["15:05","16:05","Иду домой"],["16:05","16:55","Кушаю, отдыхаю"],["16:55","17:55","Помощь маме"],["17:55","18:45","Делаю уроки"],["18:45","19:05","Чаёк"],["19:05","22:00","Вайбкодинг"],["22:00","07:00","Сон"]],
+5:[["07:00","07:20","Подъём"],["07:20","07:50","Собираюсь в школу"],["07:50","08:30","Иду в школу"],["08:30","09:15","Английский"],["09:30","10:15","История"],["10:30","11:15","ОБЗР"],["11:25","12:10","Семьеведение"],["12:25","13:10","Литература"],["13:25","14:10","Алгебра"],["14:20","15:05","Фокус"],["15:05","16:05","Иду домой"],["16:05","16:55","Кушаю, отдыхаю"],["16:55","17:55","Помощь маме"],["17:55","18:45","Делаю уроки"],["18:45","19:05","Чаёк"],["19:05","22:00","Вайбкодинг"],["22:00","07:00","Сон"]],
+6:[],0:[]
+};
+const toArr=a=>a?a.map(x=>({s:x[0],e:x[1],t:x[2]})):[];
+const defObj=()=>{const o={};for(const k in DEF)o[k]=toArr(DEF[k]);return o};
+const KEY="sched_v6",hp=new URLSearchParams(location.hash.slice(1)),isW=hp.has("w")||hp.get("widget")==="1";
+if(isW)document.body.classList.add("w");
+let sch=load(),edDay=(new Date().getDay()%6===0)?1:new Date().getDay();
+const dp=hp.get("d");
+if(dp){try{const j=JSON.parse(decodeURIComponent(escape(atob(dp))));if(j&&typeof j=="object")sch=j}catch(e){}}
+function load(){try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);if(p&&typeof p=="object"){p[0]=p[0]||[];p[6]=p[6]||[];return p}}}catch(e){}return defObj()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(sch))}catch(e){}}
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const m2=s=>{const p=s.split(":");return +p[0]*60+ +p[1]};
+const f2=m=>{m=((m%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")};
+function tick(){
+  const n=new Date(),d=n.getDay(),nm=n.getHours()*60+n.getMinutes();
+  $("day").textContent=DN[d];
+  $("clk").textContent=n.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"});
+  $("dt").textContent=n.toLocaleDateString("ru-RU",{day:"numeric",month:"long"});
+  if(d===0||d===6){$("cur").textContent="Выходной 😎";$("bar").firstElementChild.style.width="100%";$("nxt").textContent="Делай что хочешь — планов нет";return}
+  const it=sch[d]||[];let cur=null,pr=0;
+  for(const x of it){
+    const s=m2(x.s),e=m2(x.e);
+    if(e>s){if(nm>=s&&nm<e){cur=x;pr=(nm-s)/(e-s);break}}
+    else if(nm>=s||nm<e){cur=x;const tot=1440-s+e,ps=nm>=s?(nm-s):(1440-s+nm);pr=ps/tot;break}
+  }
+  $("cur").textContent=cur?cur.t:"Сейчас нет дела";
+  $("bar").firstElementChild.style.width=(cur?pr*100:0)+"%";
+  let nx=null;for(const x of it)if(m2(x.s)>nm){nx=x;break}
+  if(!nx){
+    const tm=(d+1)%7;
+    if(tm===0||tm===6){$("nxt").innerHTML="Далее: <b>выходной 😎</b>";return}
+    const ti=sch[tm]||[];
+    if(ti.length){nx=ti[0];$("nxt").innerHTML="Далее завтра <b>"+nx.s+"</b> — "+esc(nx.t);return}
+    $("nxt").textContent="Далее: —";return
+  }
+  $("nxt").innerHTML="Далее <b>"+nx.s+"</b> — "+esc(nx.t);
+}
+function toast(m){const e=$("toast");e.textContent=m;e.classList.add("s");setTimeout(()=>e.classList.remove("s"),2000)}
+function openEd(){$("vw").classList.remove("on");$("edit").classList.add("on");renderTabs();renderRows();window.scrollTo(0,0)}
+function closeEd(){$("edit").classList.remove("on");$("vw").classList.add("on");tick()}
+function renderTabs(){const t=$("tabs");t.innerHTML="";[1,2,3,4,5].forEach((d,i)=>{const b=document.createElement("button");b.className="tab"+(d===edDay?" a":"");b.textContent=DS[i];b.onclick=()=>{edDay=d;renderTabs();renderRows()};t.appendChild(b)})}
+function renderRows(){
+  const r=$("rows");r.innerHTML="";const it=sch[edDay]||[];
+  it.forEach((x,i)=>{
+    const row=document.createElement("div");row.className="row";
+    const s=document.createElement("input");s.type="time";s.value=x.s;s.oninput=()=>x.s=s.value;
+    const e=document.createElement("input");e.type="time";e.value=x.e;e.oninput=()=>x.e=e.value;
+    const t=document.createElement("input");t.type="text";t.value=x.t;t.placeholder="Что делаю";t.oninput=()=>x.t=t.value;
+    const del=document.createElement("button");del.textContent="✕";del.onclick=()=>{it.splice(i,1);renderRows()};
+    row.append(s,e,t,del);r.appendChild(row)
+  });
+  if(!it.length){const em=document.createElement("div");em.style.cssText="color:#8e8e93;text-align:center;padding:18px";em.textContent="Пусто. Нажми «+ Добавить блок».";r.appendChild(em)}
+}
+$("edbtn").onclick=openEd;$("bk").onclick=closeEd;
+$("sv").onclick=()=>{save();toast("Сохранено в телефоне ✓");closeEd()};
+$("add").onclick=()=>{if(!sch[edDay])sch[edDay]=[];const it=sch[edDay];let s="09:00",e="10:00";if(it.length){s=it[it.length-1].e;e=f2(m2(s)+60)}it.push({s,e,t:""});renderRows()};
+$("wlink").onclick=()=>{
+  const b=btoa(unescape(encodeURIComponent(JSON.stringify(sch))));
+  const base=location.origin+location.pathname.replace(/index\.html$/,"");
+  const l=base+"#w&d="+encodeURIComponent(b);
+  const ta=document.createElement("textarea");ta.value=l;ta.style.cssText="position:fixed;opacity:0";document.body.appendChild(ta);ta.select();document.execCommand("copy");document.body.removeChild(ta);
+  toast("Ссылка для виджета скопирована ✓");
+};
+$("rst").onclick=()=>{if(confirm("Сбросить всё?")){sch=defObj();save();renderRows();toast("Сброшено")}};
+tick();setInterval(tick,1000);
+</script>
+</body>
+</html>
